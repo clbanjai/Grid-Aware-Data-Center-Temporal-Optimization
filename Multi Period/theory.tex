@@ -1,0 +1,457 @@
+     \documentclass{article}
+    \usepackage{graphicx} % Required for inserting images
+    \usepackage{float}
+    \usepackage[a4paper, total={6.5in, 8in}]{geometry}
+    \usepackage{amsmath, amsfonts, amssymb, amsthm}
+    \usepackage{hyperref}
+    \usepackage{cite}
+    \author{Claudio Banjai}
+    \begin{document}
+        
+    
+    \section{Data Center Job scheduling}
+    We introduce a model that seeks to minimize the overall operational cost of the data center over a discrete time horizon T. 
+    \begin{align*}
+        &\min \sum_{t=1}^T p_t(u_t,L_t) + rx_t
+    \end{align*}
+    Where $u_t$ is the number of tasks processed at time t, and $L_t$ is the incoming load at time t. $p_t$ is a time depend cost function representing the price of performing computation at specific time, this function depends on $u_t$ and $L_t$, different price mechanisms would have different pricing functions. $x_t$ is the number of jobs accumulated or deferred upto the current time step, and  $r$ gives us a linear penalty term to having accumulated unfulfilled jobs.  The objective function is essentially split into. 
+    \begin{itemize}
+        \item $p_t(u_t,L_t)$ describes the cost of processing tasks at time slot t.$p_t(u_t,L_t)\sim u_t^2 \cap L_t^2$, we include the squared term to model the super linear relationship between the number of tasks processed by a CPU and the energy required to perform the computation (Yao et al). It also gives us mathematical tractability as it makes the model convex
+        \item $rx_t$ Backlog penalty (Wang et al) gives a similar Linearized cost function for unmet demand for simplicity and mathematical tractability, though it requires further consideration at this time. But the idea is that at each time step, we are penalized for having backlog $x_t$ with a conversion factor of r,
+    \end{itemize}
+    Previous iterations of this objective function included carbon emissions penalty $E_t$ and grid health penalty as $C\cdot p(u_t)$, the current model has $p_t(u_t,L_t)$ as a princing function. 
+    We introduce constraints that model the transition mechanisms for the backlog.
+    \begin{align*}
+        x_t & = x_{t-1} +L_{t-1} - u_{t-1}\\
+        x_{T+1} & = x_1
+    \end{align*}
+    Where we set an initial backlog $a$ and constrain the system to return to the initial backlog $a$, requiring all demand to be met at the end of the horizon. The second constraint models the transition of the backlog of one slot to the next, carrying over the previous time slot's backlog $x_{t-1}$, and incremented by any unmet demand at that time slot $L_{t-1}-u_{t-1}$, where $L_t$ represent the incoming jobs at time t. Finally we set nonnegativity constraints on both compute and backlog.
+    \begin{align*}
+        x_t, u_t>0 \quad\forall t \in[t,T]
+    \end{align*}
+    
+    \subsection{General Two period Model}
+    For explanatory purposes, let's consider a two period model, where $t\in {1,2}$, and the Data Center has an arbitrary large enough initial backlog $a$ where $a\geq L_1+L_2$, giving the DC full flexibility on how to shift computation, computing the entire incoming load $t=1$ or at $t=2$ or somewhere in between, never breaking the nonnegativity backlog constraint. 
+    
+    \begin{equation}
+        \min_{u_1, u_2} \quad \mathcal{J} = \left[ p_1(u_1,L_1) + r x_1 \right] + \left[ p_2(u_2,L_2) + r x_2 \right]
+    \end{equation}
+    
+    Subject to the boundary and transition constraints:
+    \begin{align}
+        x_2 &= x_1 + L_1 - u_1 \\
+        x_3 &= x_2 + L_2 - u_2 \\
+        x_3 &= x_1
+    \end{align}
+    
+    \subsubsection{Optimal Shifting}
+    To solve the equation analytically, we can rewrite the two period in terms of a single decision variable levaring the relationships established by the constraints. This approach then allows us to take the first order conditions that describe the optimal decision for the system. For this example we will decide to optimize how much to compute in the first period. \\ Since all load needs to be met, we know that $u_1 + u_2 = L_1+L_2$, we can rewrite it as $u_2 = L_1+L_2-u_1$. Similarly $x_2 = x_1+L_1 - u_1$ and $x_3 = x_1+L_1-u_1 + L_2 - (L_1+L_2-u_1) = x_1$\\
+    Since we also have the constraint that $x_2\geq0$ then $x_1+L_1-u_1\geq0 \Rightarrow x_1 \geq u_1-L_1$, but we also have the constraint of $x\geq 0$ so $x_1 \geq \max \{0,u_1-L_1\}$
+    
+    With that we can rewrite the objective function as:\\
+    \begin{align*}
+    &\mathcal{J}(u_1) = \left[ p_1(u_1,L_1) + r x_1 \right] + \left[ p_2(L_1+L_2-u_1,L_2) + r (x_2) \right]\ \\
+    &\mathcal{J}(u_1) =  \underbrace{p_1(u_1,L_1)  +  p_2(L_1+L_2-u_1,L_2)}_{\text{costs of computation}} + \underbrace{r (x_1+x_2)}_{\text{backlog cost}}  \\
+    \end{align*}
+Since this is a minimization problem, we can try to minimize the backlog cost independently:
+\begin{align*}
+    r(x_1+x_2) = r(x_1+x_1+L_1-u_1) = 2rx_1 + r(L_1-u_1)
+\end{align*}
+If we know that $x_1 \geq \max \{0,u_1-L_1\}$ the minimizer for this will yield $x_1 = \max \{0,u_1-L_1\}$. We can then write the backlog cost part of the objective function as:
+\[
+\begin{cases}
+    x_1 = u_1-L_1 \Rightarrow r(2x_1 +L_1-u_1) = r(u_1-L_1) \quad \text{if }u_1^*>L_1\\
+    x_1 = 0 \Rightarrow r(2x_1 +L_1-u_1) = r(L_1-u_1) \quad \text{if }u_1^*\leq L_1
+\end{cases}\]
+In either way to backlog cost can be written as the linear cost of deviation $r \mid u_1-L_1\mid$. Then the objective function becomes;
+
+    \begin{align*}   
+    &\mathcal{J} =p_1(u_1,L_1)  +  p_2(L_1+L_2-u_1,L_2) + r|u_1-L_1|
+    \end{align*}
+    We now have two cases since the absolute value function is not differentiable.\\
+    \textbf{Backloading} $u_1<L_1 \Rightarrow |u_1-L_1| = L_1-u_1$
+    \begin{align*}    
+     & \frac{\partial \mathcal{J}}{\partial u_1} = p_1'(u_1,L_1) - p_2'(L_1+L_2-u_1,L_2) - r \\
+    &  p_1'(u_1^*,L_1) - p_2'(L_1+L_2-u_1^*,L_2) = r \label{opt_cond} \\
+    \end{align*}
+    \textbf{Frontloading} $u_1>L_1 \Rightarrow |u_1-L_1| = u_1-L_1$
+    \begin{align*}    
+     & \frac{\partial \mathcal{J}}{\partial u_1} = p_1'(u_1,L_1) - p_2'(L_1+L_2-u_1,L_2) + r \\
+    &  p_1'(u_1^*,L_1) - p_2'(L_1+L_2-u_1^*,L_2) = -r  \\
+    \end{align*}
+    With those two, we can conclude that the no deviation rule is given in the band of $ r<p_1'(u_1,L_1) - p_2'(L_1+L_2-u_1,L_2) <r$
+    \subsection{Pricing Mechanisms}
+    
+    We  analyze multiple different pricing mechanisms and how the data center shifts its demand to minimize its operating costs and how this shift can impact emissions. We consider the following pricing mechanisms.
+    
+    \begin{itemize}
+        \item \textbf{Block-and-Index} The Data center proposes a load profile at a fixed price rate and deviations from the proposed profile receive wholesale. Where the pricing function can be defined as:
+        \[p_t(u_t,L_t) = \pi_c L_t^2 + \pi_t (u_t^2 - L_t^2 ) \]
+        We elaborate further on the meaning of this of function in Section \ref{sec:block_idx} 
+        \item \textbf{Utility Tariffs} The data center purchases power at a flat rate, with an additional peak cost for the energy power draw, an a fixed cost. The pricing function can be defined as:
+        \[p(u,L) = \sum_{t=1}^T(\pi_c u_t^2) + \pi_p (\max_t(u_t ) +\pi_f\]
+
+    \end{itemize}
+    \subsection{Emissions Object}
+    
+    Location Marginal Carbon Emissions is a metric used to determine the change in carbon emissions attributed from a marginal increase in load at a given node in the grid. It is not a metric useful for accounting total carbon emissions of an electricity consumer, simply multiplying LMCE by power draw tends to overestimate total carbon emissions, but it can still be used to determine the \textit{local change} of shifting: whether we are increasing or decreasing emissions by shifting our workload.
+    
+    Let $\lambda_t$ denote the LMCE at the DC node at time $t$. The baseline marginal emissions, where the DC processes jobs exactly as it arrives ($u_t = L_t$), are:
+    \[
+        E^{\text{base}} = \lambda_1 L_1 + \lambda_2 L_2
+    \]
+    \[
+        E^{\text{base}} = \lambda_1 L_1 + \lambda_2 L_2
+    \]
+    Under the optimal shifting policy $u_1^*, u_2^*$, the emissions become:
+    \[
+        E^{\text{shift}} = \lambda_1 u_1^* + \lambda_2 u_2^*
+    \]
+    The emissions impact of shifting is therefore:
+    \begin{align}
+        \Delta = E^{\text{shift}} - E^{\text{base}} 
+               = \lambda_1(u_1^* - L_1) + \lambda_2(u_2^* - L_2)
+    \end{align}
+    Since $u_1^* + u_2^* = L_1 + L_2$, we have $u_2^* - L_2 = -(u_1^* - L_1)$, so:
+    \begin{align}
+        \Delta = (\lambda_1 - \lambda_2)(u_1^* - L_1)
+    \end{align}
+    Of course  shifting is emissions-reducing ($\Delta < 0$) if and only if the DC moves computation \textit{toward} the lower-emission period. Specifically, if $\lambda_2 > \lambda_1$, it is greener to front-load computation ($u_1^* > L_1$), and vice versa. We now want to ask the question, which mechanism, can force the Data Center to shift to greener periods.\\
+    It is important to note that ($u_t$ and $L_t$) are in jobs, and can be thought of as the first derivative of MWh. In
+    
+    \section{Block and Index}
+    \label{sec:block_idx}
+    \subsection{Introduction}
+    The Block and Index is one of the most standard pricing mechanisms for large loads like Data Centers. In this mechanism, the Data Center proposes an initial load profile and pays for the differences in proposed vs realized power consumption \cite{Borenstein2007} \cite{Winzer2024}. A visual explanation of the mechanism can be seen below:  \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.5\linewidth]{block_index.png}
+        \caption{Enter Caption}
+        \label{fig:placeholder}
+    \end{figure}
+    
+    For simplicity, we first assume that this proposed load profile would match the incoming job schedule $L_t$. Since, we model incoming jobs as tasks and assume the energy a task would consume to be proportional to the square of the incoming tasks, for each time step the deviation from the proposed bid would be $L_t^2-u_t^2$.\\
+    With this in mind we can define our scheduling problem as follows:
+    \begin{align*}
+        \min_{u_t} \quad & \sum_{t=1}^T  \pi_c L_t^2 + \pi_t (u_t^2 - L_t^2 ) + r x_t  \\
+        \text{s.t.} \quad & x_1 = a \\
+        & x_{t+1} = x_t + L_t - u_t, \quad \forall t \in \{1, \dots, T\} \\
+        & x_{T+1} = a \\
+        & x_t, u_t \ge 0, \quad \forall t \in \{1, \dots, T\}
+    \end{align*}
+    Where $\pi_c$ is the price of expected consumption and $\pi_t$ is the dynamic LMP at the node of the Data Center. If the data center matches the incoming load $u_t = L_t$ then it always pays the agreed upon price of $\pi_c\sum L_t$ over the entire horizon. If at time $t$ $u_t<L_t$, then Data Center receives a payment at the wholesale price proportional to deviation. Similarly, if the $u_t>L_t$, the Data Center pays extra at the wholesale market proportional to the deviation. 
+    \subsection{Two Period Block and Index}
+    
+    \subsubsection{Optimal Shifting}
+    Applying the results found in the previous section, given $p(u_t,L_t) = \pi_c L_t^2 + \pi_t (u_t^2 - L_t^2 )$, we can compute the marginal costs at the two time periods as:
+    \begin{align*}
+        p_1(u_1,L_1)' = 2\pi_1u_1\\
+        p_2(L_1+L_2-u_1,L_1)' = 2 \pi_2(L_1+L_2-u_1) 
+    \end{align*}
+    
+    From the \ref{opt_cond} equation, we can 
+    With that we can rewrite the objective function as:\\
+    \textbf{Backloading}
+    \begin{align*}
+    & \frac{\partial \mathcal{J}}{\partial u_1} = 2\pi_1u_1 - 2\pi_2 (L_1+L_2-u_1) - r = 0\ \\
+    &u_1^* = \frac{2\pi_2(L_1+L_2) + r}{2(\pi_1+\pi_2)}
+    \end{align*}
+    Restating that $u_1^*<L_1$ we can derive the condition to backload is given by \[\pi_1L_1-\pi_2L_2>\frac{r}{2}\]
+    \textbf{Frontloading}
+    \begin{align*}
+    & \frac{\partial \mathcal{J}}{\partial u_1} = 2\pi_1u_1 - 2\pi_2 (L_1+L_2-u_1) + r = 0\ \\
+    &u_1^* = \frac{2\pi_2(L_1+L_2) - r}{2(\pi_1+\pi_2)}
+    \end{align*}
+    Similar to the above condition, we frontload when: \[\pi_1L_1-\pi_2L_2<-\frac{r}{2}\]
+    The condition to not deviate is given by:
+\[-\frac{r}{2}<\pi_1L_1-\pi_2L_2<\frac{r}{2}\]
+    We can visualize this more concretely in the image below:
+    \begin{figure}[H]
+        \centering
+        \includegraphics[width=0.75\linewidth]{heat_map_block_idx.png}
+        \label{fig:placeholder}
+    \end{figure}
+    We observe how the computation at period 1 is impacted by the configuration of price $\pi_1$ and backlog penalty $r$. Note that we keep $\pi_2$ fixed in this case. We observe that deviation does not depend on the pre-agreed price $\pi_c$.
+    \\
+    The transition from "Not Shifting" state ($u_1 = L_1, u_2=L_2$) to backloading, computing at a later time, happens when the benefit of computing later exceeds the cost of carrying the load to the cheaper period. Evaluating the derivative of the "not shifting sceneario":
+  \[ \left. \frac{\partial \mathcal{J}}{\partial u_1} \right|_{u_1 = L_1} = 2\pi_1 L_1 - 2\pi_2 L_2 - r \]
+  Not shifting is optimal when the above derivative is equal to zero $r=2(\pi_1L_1-\pi_2L_2)$. The objective function decreases, as we $u_1$ increases more  
+    \subsubsection{Emissions Object}
+ After the DC has committed to a new compute profile, we assess how this profile fares in terms of locational emissions relative to the unshifted baseline. Recall from the general model that the emissions impact of shifting is:
+\begin{align*}
+    \Delta = (\lambda_1 - \lambda_2)(u_1^* - L_1)
+\end{align*}
+
+Under Block-and-Index pricing with the cyclic backlog condition $x_3 = x_1$, the optimal compute at period 1 is now piecewise:
+\begin{align*}
+u_1^* =
+\begin{cases}
+\frac{2\pi_2(L_1+L_2) + r}{2(\pi_1+\pi_2)} 
+& \text{if } \pi_1 L_1 - \pi_2 L_2 > \frac{r}{2} \quad \text{(Back-loading)} \\[8pt]
+L_1 
+& \text{if } \left|\pi_1 L_1 - \pi_2 L_2\right| \le \frac{r}{2} \quad \text{(No shifting)} \\[8pt]
+\frac{2\pi_2(L_1+L_2) - r}{2(\pi_1+\pi_2)} 
+& \text{if } \pi_1 L_1 - \pi_2 L_2 < -\frac{r}{2} \quad \text{(Front-loading)}
+\end{cases}
+\end{align*}
+
+
+Therefore, the deviation from baseline is:
+\begin{align*}
+u_1^* - L_1 =
+\begin{cases}
+\frac{r/2 - (\pi_1 L_1 - \pi_2 L_2)}{\pi_1 + \pi_2}
+& \text{if } \pi_1 L_1 - \pi_2 L_2 > \frac{r}{2} \\[8pt]
+0
+& \text{if } \left|\pi_1 L_1 - \pi_2 L_2\right| \le \frac{r}{2} \\[8pt]
+\frac{-r/2 - (\pi_1 L_1 - \pi_2 L_2)}{\pi_1 + \pi_2}
+& \text{if } \pi_1 L_1 - \pi_2 L_2 < -\frac{r}{2}
+\end{cases}
+\end{align*}
+
+Substituting into $\Delta$:
+\begin{align*}
+\Delta =
+\begin{cases}
+\frac{(\lambda_1 - \lambda_2)\left[r/2 - (\pi_1 L_1 - \pi_2 L_2)\right]}{\pi_1 + \pi_2}
+& \text{if } \pi_1 L_1 - \pi_2 L_2 > \frac{r}{2} \\[8pt]
+0
+& \text{if } \left|\pi_1 L_1 - \pi_2 L_2\right| \le \frac{r}{2} \\[8pt]
+\frac{(\lambda_1 - \lambda_2)\left[-r/2 - (\pi_1 L_1 - \pi_2 L_2)\right]}{\pi_1 + \pi_2}
+& \text{if } \pi_1 L_1 - \pi_2 L_2 < -\frac{r}{2}.
+\end{cases}
+\end{align*}
+
+
+We now consider the expected emissions impact:
+\begin{align*}
+\mathbb{E}[\Delta]
+= \mathbb{E}\!\left[
+(\lambda_1 - \lambda_2)(u_1^* - L_1)
+\right].
+\end{align*}
+
+Since the optimal compute is piecewise, the expected emissions change is also piecewise:
+\begin{align*}
+\mathbb{E}[\Delta]
+=
+\begin{cases}
+\mathbb{E}\!\left[
+\frac{(\lambda_1 - \lambda_2)\left[r/2 - (\pi_1 L_1 - \pi_2 L_2)\right]}{\pi_1 + \pi_2}
+\right],
+& \text{if } \pi_1 L_1 - \pi_2 L_2 > \frac{r}{2} \\[12pt]
+0,
+& \text{if } \left|\pi_1 L_1 - \pi_2 L_2\right| \le \frac{r}{2} \\[12pt]
+\mathbb{E}\!\left[
+\frac{(\lambda_1 - \lambda_2)\left[-r/2 - (\pi_1 L_1 - \pi_2 L_2)\right]}{\pi_1 + \pi_2}
+\right],
+& \text{if } \pi_1 L_1 - \pi_2 L_2 < -\frac{r}{2}.
+\end{cases}
+\end{align*}
+
+Assuming that $\mathbb{E}\!\left[\frac{1}{\pi_1+\pi_2}\right] \approx \frac{1}{2\bar{\pi}}$ and that $L_1 = L_2 = L$, define:
+\[
+\delta\lambda = \lambda_1 - \lambda_2,
+\qquad
+\delta\pi = \pi_1 - \pi_2.
+\]
+
+Under these assumptions, the expected emissions impact becomes:
+\begin{align*}
+\mathbb{E}[\Delta]
+\approx
+\begin{cases}
+\frac{1}{2\bar{\pi}}\,
+\mathbb{E}\!\left[
+\delta\lambda\left(\frac{r}{2} - L\delta\pi\right)
+\right],
+& \text{if } L\delta\pi > \frac{r}{2} \\[12pt]
+0,
+& \text{if } |L\delta\pi| \le \frac{r}{2} \\[12pt]
+\frac{1}{2\bar{\pi}}\,
+\mathbb{E}\!\left[
+\delta\lambda\left(-\frac{r}{2} - L\delta\pi\right)
+\right],
+& \text{if } L\delta\pi < -\frac{r}{2}.
+\end{cases}
+\end{align*}
+
+Expanding each active case using $\mathbb{E}[XY] = \mathrm{Cov}(X,Y) + \mathbb{E}[X]\mathbb{E}[Y]$, we obtain:
+
+\begin{align*}
+\text{Back-loading: } \quad
+\mathbb{E}[\Delta]
+&\approx
+\frac{\mathbb{E}[\delta\lambda]}{2\bar{\pi}}
+\left(
+\frac{r}{2} - L\mathbb{E}[\delta\pi]
+\right)
+-
+\frac{L}{2\bar{\pi}}\,\mathrm{Cov}(\delta\lambda, \delta\pi)
+\\[10pt]
+\text{Front-loading: } \quad
+\mathbb{E}[\Delta]
+&\approx
+\frac{\mathbb{E}[\delta\lambda]}{2\bar{\pi}}
+\left(
+-\frac{r}{2} - L\mathbb{E}[\delta\pi]
+\right)
+-
+\frac{L}{2\bar{\pi}}\,\mathrm{Cov}(\delta\lambda, \delta\pi)
+\end{align*}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{emissions_heatmap.png}
+    \caption{Emissions impact of Block-and-Index shifting under the piecewise optimal compute policy.}
+    \label{fig:emissions_heatmap_piecewise}
+\end{figure}
+
+\textbf{Average term.} This depends only on mean quantities. $\mathbb{E}[\delta\lambda]=\mathbb{E}[\lambda_1-\lambda_2]$ is the average emissions spread across periods, and $\mathbb{E}[\delta\pi]=\mathbb{E}[\pi_1-\pi_2]$ is the average price spread. The factor $\frac{r}{2}-L\mathbb{E}[\delta\pi]$ captures the average incentive to shift away from the baseline profile. However, unlike the previous formulation, this incentive is now subject to a threshold effect. If the price imbalance is not large enough to overcome the deviation penalty, the data center remains in the no-shifting regime and contributes zero emissions change. Thus, the average term should be interpreted as an approximation to the average emissions effect in the active shifting regions.
+
+\textbf{Co-variates term.} $\mathrm{Cov}(\delta\lambda,\delta\pi)$ measures whether the periods with a higher price spread also tend to have a higher emissions spread. Two cases:
+\begin{itemize}
+    \item $\mathrm{Cov}(\delta\lambda,\delta\pi)>0$: dirty periods tend to be expensive. The DC chasing lower prices incidentally shifts toward cleaner periods. Block-and-Index \textbf{reduces emissions in expectation}.
+    \item $\mathrm{Cov}(\delta\lambda,\delta\pi)<0$: cheap periods tend to be dirty, such as off-peak coal. The price signal steers the DC the wrong way. Block-and-Index \textbf{increases emissions in expectation}.
+\end{itemize}
+
+The emissions performance of Block-and-Index pricing is determined by the relationship between price and carbon intensity in the local grid. In grids where renewable energy is cheap and sets the marginal price, $\mathrm{Cov}(\delta\lambda,\delta\pi)>0$ and the mechanism is naturally green-aligned. In grids where cheap baseload is fossil-heavy, the mechanism can actively worsen emissions. However, under the cyclic backlog formulation, this effect is attenuated by the no-shifting region. If price spreads are frequently small relative to $r$, the mechanism induces little to no shifting, and therefore has a limited impact on emissions regardless of the covariance structure.
+    \subsubsection{Negative LMP--LMCE Correlation}
+    
+    From empirical analysis of the RTS-GMLC network is that LMP and LMCE are \textit{negatively correlated} across all buses, at least throughout the month of August. In other words, hours of high electricity prices tend to coincide with hours of low marginal emissions, and hours of low electricity electricity prices tend to coincide with hours of high marginal emissions.
+    \begin{align*}
+        \text{Cov}(\pi_t, \lambda_t) < 0 \quad \forall \text{ buses in the network}
+    \end{align*}
+    
+    A negative correlation LMP-LMCE correlation would imply in expectation, an increase in emissions of shifting in the block and index model
+\section{Utility Tariffs}
+
+Unlike the market-based Block-and-Index model, utility tariffs often include a demand charge component that penalizes the peak power draw within a billing cycle. We define the optimization problem for a data center under a typical utility tariff as follows:
+
+\begin{align*}
+\min_{u_t, m} \quad 
+& \sum_{t=1}^T \pi_e u_t^2 + \pi_d m + r x_t \\
+\text{s.t.} \quad 
+& x_1 = a, \\
+& x_{t+1} = x_t + L_t - u_t, \quad \forall t \in \{1, \dots, T\}, \\
+& x_{T+1} = a, \\
+& m \geq u_t^2, \quad \forall t \in \{1, \dots, T\}, \\
+& x_t, u_t \ge 0, \quad \forall t \in \{1, \dots, T\}.
+\end{align*}
+
+Where $\pi_e$ represents the volumetric energy price and $\pi_d$ represents the demand charge applied to the peak compute $m$. The auxiliary variable $m$ effectively tracks $\max(u_t^2)$ over the horizon $T$.
+
+\subsection{Two-Period Analytical Model}
+
+To analyze the shifting behavior, we reduce the problem to a single decision variable $u_1$ by leveraging the conservation of load:
+\[
+u_2 = (L_1 + L_2) - u_1.
+\]
+
+Substituting the backlog transition $x_2 = a + L_1 - u_1$, the objective function $\mathcal{J}$ becomes:
+
+\begin{align*}
+\mathcal{J}(u_1) = 
+ \pi_e \left[ u_1^2 + (L_1 + L_2 - u_1)^2 \right]
++ \pi_d \max\left(u_1^2,\; (L_1 + L_2 - u_1)^2\right)
++ 2ra + rL_1 - r u_1.
+\end{align*}
+
+The non-differentiable $\max$ term creates two distinct regimes based on which period constitutes the peak. We solve for the optimal compute $u_1^*$ by evaluating the first-order conditions for each case.
+
+\begin{itemize}
+
+\item \textbf{Case 1: Front-loading} 
+\[
+u_1 > \frac{L_1 + L_2}{2}
+\]
+
+In this regime, the peak occurs in the first period. The objective function and its derivative are:
+
+\begin{align*}
+\mathcal{J}_1(u_1) 
+&= \pi_e \left[u_1^2 + (L_1 + L_2 - u_1)^2 \right] 
++ \pi_d u_1^2 
++ 2ra + rL_1 - r u_1 \\
+\\
+\frac{\partial \mathcal{J}_1}{\partial u_1} 
+&= 2\pi_e u_1 
+- 2\pi_e (L_1 + L_2 - u_1) 
++ 2\pi_d u_1 
+- r
+\end{align*}
+
+Setting the derivative to zero:
+
+\[
+u_1^* = \frac{2\pi_e (L_1 + L_2) + r}{2(2\pi_e + \pi_d)}
+\]
+
+\item \textbf{Case 2: Back-loading} 
+\[ 
+u_1 < \frac{L_1 + L_2}{2}
+\]
+
+In this regime, the peak occurs in the second period:
+
+\begin{align*}
+\mathcal{J}_2(u_1) 
+&= \pi_e \left[u_1^2 + (L_1 + L_2 - u_1)^2 \right] 
++ \pi_d (L_1 + L_2 - u_1)^2 
++ 2ra + rL_1 - r u_1 \\
+\\
+\frac{\partial \mathcal{J}_2}{\partial u_1} 
+&= 2\pi_e u_1 
+- 2\pi_e (L_1 + L_2 - u_1) 
+- 2\pi_d (L_1 + L_2 - u_1) 
+- r
+\end{align*}
+
+Setting the derivative to zero:
+
+\[
+u_1^* = \frac{2(\pi_e + \pi_d)(L_1 + L_2) + r}{2(2\pi_e + \pi_d)}
+\]
+
+\end{itemize}
+
+The transition from the "Peak Shaving" state ($u_1 = \frac{L_1+L_2}{2}$) to the front-loading regime occurs when the marginal cost of the backlog $r$ exceeds the marginal demand charge penalty. Evaluating the derivative of Case 1 at the symmetry point:\begin{align*}\left. \frac{\partial \mathcal{J}1}{\partial u_1} \right|{u_1 = \frac{L_1+L_2}{2}} = \pi_d (L_1+L_2) - r\end{align*}Thus, the data center will only deviate from a perfectly flat profile to front-load if $r > \pi_d(L_1+L_2)$. The complete optimal policy is given by:\begin{equation}u_1^* =\begin{cases}\frac{2(\pi_e + \pi_d)(L_1+L_2) + r}{2(2\pi_e + \pi_d)} & \text{if } r < -\pi_d (L_1+L_2) \\\frac{L_1+L_2}{2} & \text{if } |r| \leq \pi_d (L_1+L_2) \\\frac{2\pi_e (L_1+L_2) + r}{2(2\pi_e + \pi_d)} & \text{if } r > \pi_d (L_1+L_2)\end{cases}\end{equation}For a positive backlog penalty $r > 0$, the data center is mathematically incentivized to remain in a "dead zone" of zero flexibility (Peak Shaving) unless the pressure of the backlog is extremely high. In other words, the final cost due to peak demand is the same if the concentrated peak is at period 1 or at period 2, however, since there is an extra load carrying cost of delaying tasks to period 2, back-loading is never optimal. The data center either computes early to minimize the carrying cost, or spreads out the compute evenly to distribute the peaking cost. 
+
+
+\subsection{Emissions Object}
+Recall once again from the general model that:
+\[\Delta = (\lambda_1-\lambda_2)(u_1^{*}-L_1)\]
+We have two feasible cases:
+\begin{itemize}
+    \item \textbf{Case 1} Symmetric Utilization $u_1^* = \frac{L_1+L_2}{2}$
+    \begin{align*}
+        \Delta = (\lambda_1-\lambda_2)(\frac{L_1+L_2}{2} - L_1)\\
+        =(\lambda_1-\lambda_2)(\frac{ L_2 - L_1}{2} )\\
+        \mathbb{E}[\Delta] = \mathbb{E}[\delta \lambda] (\frac{L_2-L_1}{2})
+    \end{align*}
+    \item \textbf{Case 2} Front-loading $u_1^* = \frac{2\pi_e (L_1 + L_2) + r}{2(2\pi_e + \pi_d)}$
+    \begin{align*}
+        \Delta = (\lambda_1-\lambda_2)(\frac{2\pi_e (L_1 + L_2) + r}{2(2\pi_e + \pi_d)} - L_1)\\
+        \mathbb{E}[\Delta] = \left( \frac{2\pi_e (L_2 - L_1) - 2\pi_d L_1 + r}{2(2\pi_e + \pi_d)} \right) \mathbb{E}[\lambda_1 - \lambda_2]
+    \end{align*}
+    
+\end{itemize}
+
+
+\section{Related Work}
+    \cite{gorka2024electricityemissionsjl} Presented a julia package for computing Locational Marginal Carbon Emissions for MATPOWER grid test cases. They have a case study where they specifically used the RTS GMLC grid, modifying some of the nodes to include Data Centers. They use a US. Department of Energy based that assigns values for carbon intensity for each generator as follows:
+    \begin{itemize}
+        \item Wind, Solar, Hydro: 0 tons $\frac{CO_2}{MWh}$
+        \item Natural Gas: 0.6042 tons $\frac{CO_2}{MWh}$
+        \item Oil: 0.7434 tons $\frac{CO_2}{MWh}$
+        \item Coal: 0.9606 tons $\frac{CO_2}{MWh}$
+    \end{itemize}
+    
+    Similar method of given certain costs (for their case they used emissions for our case we can use prices), solve the DA ahead scheduling problem, using the prices given we get an estimated cost. Solve again in RT to get the realized cost. \\
+    
+     
+    \cite{satchwell2025electricity} There is no industry standard, regulators have "considerable latitude".
+    
+    
+    \bibliographystyle{plain} % Use 'plain', 'unsrt', or 'ieeetr'
+    \bibliography{references}
+    \end{document}

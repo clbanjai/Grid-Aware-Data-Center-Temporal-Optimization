@@ -1,0 +1,22 @@
+digraph dc_scheduler {
+	dpi=300 fontname=Helvetica fontsize=14 nodesep=0.6 rankdir=TB ranksep=0.7
+	node [fontname=Helvetica shape=box style=rounded]
+	vars [label="Decision variable
+u(t) compute power" color=gray40 style="rounded,dashed"]
+	jobs [label="Incoming jobs
+L(t)"]
+	queue [label="Queue
+x(t)"]
+	signals [label="Grid signals
+mu  lambda  beta"]
+	scheduler [label="Job Scheduler
+
+min cost + emissions" fillcolor=gray85 fixedsize=true shape=circle style=filled width=2]
+	power [label="Data center load
+u(t)"]
+	jobs -> queue
+	queue -> scheduler
+	signals -> scheduler
+	vars -> scheduler [style=dashed]
+	scheduler -> power
+}

@@ -1,0 +1,22 @@
+digraph dc_opf {
+	dpi=300 fontname=Helvetica fontsize=14 nodesep=0.6 rankdir=TB ranksep=0.7
+	node [fontname=Helvetica shape=box style=rounded]
+	vars [label="Decision variables
+Pg  generator dispatch
+θ  voltage angles" color=gray40 style="rounded,dashed"]
+	load [label="Grid demand"]
+	dc [label="Data center load"]
+	gen [label=Generators]
+	opf [label="DC OPF
+
+min electricity cost" fillcolor=gray85 fixedsize=true shape=circle style=filled width=1.8]
+	signals [label="Grid signals
+μ emissions
+λ price
+β congestion"]
+	load -> opf
+	dc -> opf
+	gen -> opf
+	vars -> opf [style=dashed]
+	opf -> signals
+}

@@ -1,0 +1,9 @@
+digraph OPF_System {
+	rankdir=LR
+	A [label="Baseline Regional Load"]
+	B [label="+ Data Center Load u_t"]
+	C [label="Solve DC-OPF" fixedsize=true shape=circle width=1.6]
+	H [label="Optimize u_t" fixedsize=true shape=circle width=1.6]
+	A -> C [penwidth=2]
+	H -> B [penwidth=2]
+}
